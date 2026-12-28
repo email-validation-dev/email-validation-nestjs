@@ -1,0 +1,3 @@
+export { DEFAULT_STOP_STATUSES, type EmailValidationOptions, type EmailValidationOutcome, EU_BASE_URL, MESSAGES, type MessageKind, type NotChecked, type NotCheckedReason, type Refusal, type RouteOptions, STATUSES, type Status, US_BASE_URL, type ValidationResult, type WarnLogger, } from './core.ts';
+export { EMAIL_VALIDATION_OPTIONS, EMAIL_VALIDATION_ROUTE, EmailOutcome, EmailValidationException, EmailValidationGuard, EmailValidationMiddleware, EmailValidationModule, type EmailValidationModuleAsyncOptions, type EmailValidationModuleExtras, type EmailValidationModuleOptions, EmailValidationService, ValidateEmail, } from './nest.ts';
+export { VERSION } from './version.ts';
