@@ -54,7 +54,7 @@ needs 22.22.3+, 24.15+ or 26+.
    import { SignupController } from './signup.controller.js';
 
    @Module({
-     imports: [EmailValidationModule.forRoot({ apiKey: process.env.EV_API_KEY })],
+     imports: [EmailValidationModule.forRoot({ apiKey: process.env.EV_API_KEY, stopOnRemove: true })],
      controllers: [SignupController],
    })
    export class AppModule {}
@@ -126,7 +126,7 @@ It reads `body.email` by default; its options override the module's for that rou
 @ValidateEmail({ missing: 'refuse' })                                     // an address is required here
 ```
 
-Route options are `field`, `getEmail`, `stopStatuses`, `missing` and `malformed`; everything else is the module's. A
+Route options are `field`, `getEmail`, `stopStatuses`, `stopOnRemove`, `missing` and `malformed`; everything else is the module's. A
 wrong option throws a `TypeError` when the controller class is defined. A route's `@ValidateEmail()` replaces its
 controller's options entirely (NestJS's `Reflector.getAllAndOverride`; nothing is merged). As a global guard
 (`{ provide: APP_GUARD, useClass: EmailValidationGuard }` in a module's providers) it checks every HTTP route with the
@@ -142,7 +142,10 @@ A NestJS class middleware: apply it in a module's `configure()`, for the routes 
 import { type MiddlewareConsumer, Module, type NestModule, RequestMethod } from '@nestjs/common';
 import { EmailValidationMiddleware, EmailValidationModule } from '@email-validation/nestjs';
 
-@Module({ imports: [EmailValidationModule.forRoot({ apiKey: process.env.EV_API_KEY })], controllers: [SignupController] })
+@Module({
+  imports: [EmailValidationModule.forRoot({ apiKey: process.env.EV_API_KEY, stopOnRemove: true })],
+  controllers: [SignupController],
+})
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(EmailValidationMiddleware).forRoutes({ path: 'signup', method: RequestMethod.POST });
@@ -156,7 +159,7 @@ It reads the parsed body: on the Express platform NestJS registers its JSON and 
 module middleware (its default `bodyParser: true`); with `bodyParser: false`, register a parser before it or pass
 `getEmail`. When the guard also runs on a request the middleware checked, and the route's `@ValidateEmail()` has no
 options of its own, the guard uses the middleware's outcome instead of checking again (one credit); a route with its
-own `field`, `getEmail`, `stopStatuses`, `missing` or `malformed` is checked again under them, so what the client
+own `field`, `getEmail`, `stopStatuses`, `stopOnRemove`, `missing` or `malformed` is checked again under them, so what the client
 leaves out of `body.email` cannot skip the route's own check. Two middleware applications on one request also check
 once.
 
@@ -196,7 +199,7 @@ export class NewsletterService {
 }
 ```
 
-`check(value, options?)` applies `missing`, `malformed` and `stopStatuses` (the module's, or the ones passed) and never
+`check(value, options?)` applies `missing`, `malformed`, `stopStatuses` and `stopOnRemove` (the module's, or the ones passed) and never
 throws for a check that cannot be made. `checkRequest(req, options?)` reads the address from a request as the guard
 does and puts the outcome on it; `checkRequestOnce(req, options?)` does the same unless this module already checked
 the request with its own options and `options` change nothing (what the guard and the middleware use). `refusal(outcome)` gives the refusal's status, code, sentence and body without
@@ -235,13 +238,21 @@ interface EmailValidationOutcome {
 ## The module
 
 ```ts
-EmailValidationModule.forRoot({ apiKey: process.env.EV_API_KEY, stopStatuses: ['invalid', 'disposable'] })
+EmailValidationModule.forRoot({
+  apiKey: process.env.EV_API_KEY,
+  stopStatuses: ['invalid', 'disposable'],
+  stopOnRemove: true,
+})
 
 EmailValidationModule.forRootAsync({
   isGlobal: true,                      // its exports in every module (default false)
   imports: [ConfigModule],
   inject: [ConfigService],
-  useFactory: (config: ConfigService) => ({ apiKey: config.get('EV_API_KEY'), baseUrl: config.get('EV_BASE_URL') }),
+  useFactory: (config: ConfigService) => ({
+    apiKey: config.get('EV_API_KEY'),
+    baseUrl: config.get('EV_BASE_URL'),
+    stopOnRemove: true,
+  }),
 })
 ```
 
@@ -265,6 +276,7 @@ its value), never on a request.
 | `field` | `'email'` | the field of the parsed body holding the address (own properties only) |
 | `getEmail` | none | `(req) => value` or `async (req) => value`: reads the address from anywhere; replaces `field` |
 | `stopStatuses` | `['invalid', 'disposable']` | the statuses that refuse the request, from `valid`, `invalid`, `catch_all`, `unknown`, `disposable`; `[]` refuses nothing (the outcome still reaches the handler) |
+| `stopOnRemove` | `false` | `true`, as in the quickstart, also refuses every result with the action `remove`, whatever its status and whatever `stopStatuses` says: a known spam trap or complainer is `valid` with `remove`. An `unknown` result is never refused by it |
 | `failOpen` | `true` | a check that cannot be made lets the request go on; `false` refuses it with 503 `email_unavailable` |
 | `missing` | `'next'` | no address (absent, `null` or blank): `'next'` lets the request go on so your own validation answers it; `'refuse'` answers 422 `email_missing` |
 | `malformed` | `'refuse'` | a value that is there but is not an address (see below): `'refuse'` answers 422 `email_not_an_address`; `'next'` lets the request go on |
@@ -286,7 +298,7 @@ email address.", `not_an_address` "Please enter a valid email address." They nev
 ## What it does
 
 - **One check, never retried.** `POST /v1/validate` with `{ email, timeout }` (the address trimmed, nothing else of
-  the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-nestjs/1.1.1`, redirects never followed.
+  the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-nestjs/1.2.0`, redirects never followed.
   A check is never retried: it may already have been charged, and the person is waiting.
 - **Which statuses refuse.** `invalid` (the mailbox cannot receive mail) and `disposable` (throwaway inboxes) by
   default; `catch_all` and `unknown` are usually real people and pass unless you add them. An `unknown` result whose
@@ -306,7 +318,8 @@ email address.", `not_an_address` "Please enter a valid email address." They nev
   store an address that was never checked. Neither is sent (no credit), and nothing is logged.
 - **Refusals** are an `EmailValidationException` (an `HttpException`): NestJS's exception layer answers it with
   `getStatus()` (422, or `statusCode`) and `getResponse()`: `{ error: { code, message, status, did_you_mean } }`, with
-  `code` `email_<status>`, `email_unavailable`, `email_missing` or `email_not_an_address`; `did_you_mean` is the API's
+  `code` `email_<status>`, `email_refused` (refused only by `stopOnRemove`; `status` is null), `email_unavailable`,
+  `email_missing` or `email_not_an_address`; `did_you_mean` is the API's
   suggested correction of a likely typo, or null. The exception also has `code`, `emailStatus` and `requestId`.
   NestJS's default filter does not log an `HttpException`.
 - **Never logged.** No log line or exception message holds the address or the key; the key goes only into the

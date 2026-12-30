@@ -83,6 +83,12 @@ export interface RouteOptions {
     getEmail?: (req: AnyRequest) => unknown;
     /** The statuses that refuse the request. Default `['invalid', 'disposable']`; `[]` refuses nothing. */
     stopStatuses?: readonly Status[];
+    /**
+     * Also refuses every result whose action is `remove`, whatever its status and whatever `stopStatuses` says: a known
+     * spam trap or complainer is `valid` with the action `remove`. An `unknown` result is never refused by it. Default
+     * `false`: only `stopStatuses` decides.
+     */
+    stopOnRemove?: boolean;
     /** No address (absent, null or blank): `'next'` (default: your own validation decides) or `'refuse'` (422). */
     missing?: 'next' | 'refuse';
     /**
@@ -119,11 +125,14 @@ export interface EmailValidationOptions extends RouteOptions {
 export interface Refusal {
     /** `statusCode` (default 422), or 503 for a check that could not be made (fail closed). */
     readonly statusCode: number;
-    /** `email_<status>`, `email_unavailable`, `email_missing` or `email_not_an_address`. */
+    /**
+     * `email_<status>`, `email_refused` (a `valid` address refused only for its action), `email_unavailable`,
+     * `email_missing` or `email_not_an_address`.
+     */
     readonly code: string;
     /** One of `MESSAGES` (or yours): never the address, the key or our API's own error text. */
     readonly message: string;
-    /** The result's status, or null when there is no result. */
+    /** The result's status, or null when there is no result or the code is `email_refused`. */
     readonly emailStatus: Status | null;
     /** Our API's request id, or null. */
     readonly requestId: string | null;
@@ -141,6 +150,7 @@ interface RouteConfig {
     readonly field?: string;
     readonly getEmail?: (req: AnyRequest) => unknown;
     readonly stop?: readonly Status[];
+    readonly stopOnRemove?: boolean;
     readonly missing?: 'next' | 'refuse';
     readonly malformed?: 'refuse' | 'next';
 }
@@ -150,6 +160,7 @@ export interface Config {
     readonly field: string;
     readonly getEmail: ((req: AnyRequest) => unknown) | undefined;
     readonly stop: readonly Status[];
+    readonly stopOnRemove: boolean;
     readonly failOpen: boolean;
     readonly missing: 'next' | 'refuse';
     readonly malformed: 'refuse' | 'next';
@@ -186,12 +197,15 @@ export declare class Checker {
     constructor(config: Config);
     /** Reads the address from the request (`field` or `getEmail`) and checks it. Never rejects. */
     checkRequest(req: AnyRequest, route?: CheckedRouteOptions): Promise<EmailValidationOutcome>;
-    /** Checks a value you read yourself; `missing`, `malformed` and `stopStatuses` apply as on a route. Never rejects. */
+    /** Checks a value you read yourself; `missing`, `malformed`, `stopStatuses` and `stopOnRemove` apply as on a route. Never rejects. */
     checkValue(value: unknown, route?: CheckedRouteOptions): Promise<EmailValidationOutcome>;
 }
 /** The refusal for an outcome (whether or not it is stopped: the caller decides that). */
 export declare function refusalFor(cfg: Config, outcome: EmailValidationOutcome): Refusal;
-/** True when a route's options change nothing (no `field`, `getEmail`, `stopStatuses`, `missing`, `malformed`). */
+/**
+ * True when a route's options change nothing (no `field`, `getEmail`, `stopStatuses`, `stopOnRemove`, `missing`,
+ * `malformed`).
+ */
 export declare function isPlainRoute(route: CheckedRouteOptions | undefined): boolean;
 /**
  * Puts the outcome on the request: on `OUTCOME_KEY` (for `@EmailOutcome()` and a later check) and on `property`

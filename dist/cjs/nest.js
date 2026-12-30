@@ -38,9 +38,12 @@ exports.EMAIL_VALIDATION_ROUTE = 'email-validation:route';
  * an HttpException; catch this class with your own exception filter to answer differently.
  */
 class EmailValidationException extends common_1.HttpException {
-    /** `email_<status>`, `email_unavailable`, `email_missing` or `email_not_an_address`. */
+    /**
+     * `email_<status>`, `email_refused` (a `valid` address refused only for its action), `email_unavailable`,
+     * `email_missing` or `email_not_an_address`.
+     */
     code;
-    /** The result's status, or null when there is no result. */
+    /** The result's status, or null when there is no result or the code is `email_refused`. */
     emailStatus;
     /** Our API's request id, or null. */
     requestId;
@@ -65,7 +68,7 @@ let EmailValidationService = class EmailValidationService {
         this.#checker = new core_ts_1.Checker((0, core_ts_1.configure)(options, new common_1.Logger('EmailValidation')));
     }
     /**
-     * Checks an address you read yourself. `missing`, `malformed` and `stopStatuses` apply (the module's, or the ones
+     * Checks an address you read yourself. `missing`, `malformed`, `stopStatuses` and `stopOnRemove` apply (the module's, or the ones
      * you pass); `outcome.stopped` says whether to refuse. Never throws for a check that cannot be made (fail open, or
      * `stopped` with `failOpen: false`); an option that is not valid throws a TypeError.
      */
@@ -168,8 +171,8 @@ exports.EmailValidationMiddleware = EmailValidationMiddleware = __decorate([
 /**
  * Checks the address of this route's requests (or every route of a controller) before the handler runs:
  * `@ValidateEmail()` reads `body.email`; `@ValidateEmail({ field: 'contact' })`, `getEmail`, `stopStatuses`,
- * `missing` and `malformed` override the module's for this route. A wrong option throws a TypeError when the class
- * is defined.
+ * `stopOnRemove`, `missing` and `malformed` override the module's for this route. A wrong option throws a TypeError
+ * when the class is defined.
  */
 function ValidateEmail(options) {
     return (0, common_1.applyDecorators)((0, common_1.SetMetadata)(exports.EMAIL_VALIDATION_ROUTE, (0, core_ts_1.configureRoute)(options)), (0, common_1.UseGuards)(EmailValidationGuard));

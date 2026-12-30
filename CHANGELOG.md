@@ -3,6 +3,16 @@
 All notable changes to email-validation.org for NestJS. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-30
+
+### Added
+
+- `stopOnRemove`: also refuses every address whose result has the action `remove`, whatever its status and whatever
+  `stopStatuses` says. A known spam trap or complainer is `valid` with the action `remove`; the person gets the code
+  `email_refused` and a neutral sentence. An `unknown` result is never refused by it. It is off unless you set it, so
+  an update alone refuses nobody else. To turn it on: `EmailValidationModule.forRoot({ stopOnRemove: true })`, as the
+  quickstart now does, or `@ValidateEmail({ stopOnRemove: true })` for one route.
+
 ## [1.1.1] - 2026-12-22
 
 ### Security

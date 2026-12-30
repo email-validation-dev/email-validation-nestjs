@@ -67,6 +67,11 @@ function checkRoute(o, where) {
         }
         route.stop = Object.freeze([...new Set(list)]);
     }
+    if (own(o, 'stopOnRemove')) {
+        if (typeof o.stopOnRemove !== 'boolean')
+            typeError(where, 'stopOnRemove must be true or false');
+        route.stopOnRemove = o.stopOnRemove;
+    }
     if (own(o, 'missing')) {
         if (o.missing !== 'next' && o.missing !== 'refuse')
             typeError(where, "missing must be 'next' or 'refuse'");
@@ -86,7 +91,7 @@ export function configureRoute(options = {}) {
         typeError(where, 'options must be an object');
     if (Object.hasOwn(options, ROUTE))
         return options;
-    const known = ['field', 'getEmail', 'stopStatuses', 'missing', 'malformed'];
+    const known = ['field', 'getEmail', 'stopStatuses', 'stopOnRemove', 'missing', 'malformed'];
     for (const key of Object.keys(options)) {
         if (!known.includes(key)) {
             typeError(where, `${JSON.stringify(key)} is not a route option (${known.join(', ')}); set it in forRoot()`);
@@ -165,6 +170,7 @@ export function configure(options, defaultLogger) {
         field: route.field ?? 'email',
         getEmail: route.getEmail,
         stop: route.stop ?? DEFAULT_STOP_STATUSES,
+        stopOnRemove: route.stopOnRemove ?? false,
         failOpen: own(o, 'failOpen') ? o.failOpen : true,
         missing: route.missing ?? 'next',
         malformed: route.malformed ?? 'refuse',
@@ -220,6 +226,7 @@ function settings(cfg, route) {
         field: route?.field ?? cfg.field,
         getEmail: routeReads ? route.getEmail : cfg.getEmail,
         stop: route?.stop ?? cfg.stop,
+        stopOnRemove: route?.stopOnRemove ?? cfg.stopOnRemove,
         missing: route?.missing ?? cfg.missing,
         malformed: route?.malformed ?? cfg.malformed,
     };
@@ -302,7 +309,7 @@ export class Checker {
         }
         return this.#checkValue(value, s);
     }
-    /** Checks a value you read yourself; `missing`, `malformed` and `stopStatuses` apply as on a route. Never rejects. */
+    /** Checks a value you read yourself; `missing`, `malformed`, `stopStatuses` and `stopOnRemove` apply as on a route. Never rejects. */
     checkValue(value, route) {
         return this.#checkValue(value, settings(this.config, route));
     }
@@ -430,9 +437,7 @@ export class Checker {
         }
         const headerId = requestIdOf(response.headers.get('x-request-id'), apiKey);
         if (response.status === 200 && isResult(body)) {
-            const result = keyFree(body, apiKey);
-            const stopped = s.stop.includes(result.status) && !(result.status === 'unknown' && OUR_SIDE_REASONS.includes(result.reason));
-            return Object.freeze({ checked: true, stopped, result, notChecked: null });
+            return judged(keyFree(body, apiKey), s.stop, s.stopOnRemove);
         }
         const envelope = body !== null && typeof body === 'object' ? body.error : undefined;
         const error = envelope !== null && typeof envelope === 'object' ? envelope : {};
@@ -501,6 +506,19 @@ function retryAfterSeconds(value) {
     const at = Date.parse(/GMT$/.test(text) ? text : `${text} GMT`);
     return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
+// The outcomes stopped only by `stopOnRemove`: a `valid` one is refused without saying so, or the answer would tell a
+// stranger that the address is a known spam trap or complainer.
+const STOPPED_BY_ACTION = new WeakSet();
+/** The outcome of a result: `stop` lists the statuses that refuse, `stopOnRemove` adds the action `remove`. */
+function judged(result, stop, stopOnRemove) {
+    const byStatus = stop.includes(result.status) && !(result.status === 'unknown' && OUR_SIDE_REASONS.includes(result.reason));
+    // an answer without an action, or with one we do not know, is never refused for it; nor is an unknown result
+    const byAction = !byStatus && stopOnRemove && result.action === 'remove' && result.status !== 'unknown';
+    const outcome = Object.freeze({ checked: true, stopped: byStatus || byAction, result, notChecked: null });
+    if (byAction)
+        STOPPED_BY_ACTION.add(outcome);
+    return outcome;
+}
 function notChecked(why, details, stopped) {
     return Object.freeze({
         checked: false,
@@ -525,8 +543,10 @@ export function refusalFor(cfg, outcome) {
             : 'unavailable';
     const statusCode = kind === 'unavailable' ? 503 : cfg.statusCode;
     const message = (Object.hasOwn(cfg.messages, kind) ? cfg.messages[kind] : undefined) ?? MESSAGES.valid;
-    const code = `email_${kind}`;
-    const status = outcome.result ? outcome.result.status : null;
+    // a valid address refused only for its action: the answer says neither (`outcome.result` has both, for your code)
+    const actionOnly = kind === 'valid' && STOPPED_BY_ACTION.has(outcome);
+    const code = actionOnly ? 'email_refused' : `email_${kind}`;
+    const status = outcome.result && !actionOnly ? outcome.result.status : null;
     const didYouMean = outcome.result && typeof outcome.result.did_you_mean === 'string' ? outcome.result.did_you_mean : null;
     const requestId = outcome.result
         ? typeof outcome.result.request_id === 'string'
@@ -549,12 +569,16 @@ export function refusalFor(cfg, outcome) {
 // checks and charges once).
 const MADE_WITH_KEY = Symbol.for('email-validation.nestjs.outcome-config');
 const MADE_UNDER_KEY = Symbol.for('email-validation.nestjs.outcome-route');
-/** True when a route's options change nothing (no `field`, `getEmail`, `stopStatuses`, `missing`, `malformed`). */
+/**
+ * True when a route's options change nothing (no `field`, `getEmail`, `stopStatuses`, `stopOnRemove`, `missing`,
+ * `malformed`).
+ */
 export function isPlainRoute(route) {
     return (route === undefined ||
         (route.field === undefined &&
             route.getEmail === undefined &&
             route.stop === undefined &&
+            route.stopOnRemove === undefined &&
             route.missing === undefined &&
             route.malformed === undefined));
 }

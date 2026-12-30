@@ -1,6 +1,6 @@
 {
   "name": "@email-validation/nestjs",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "A NestJS module that checks the email address of a request with the email-validation.org API before your handler runs.",
   "keywords": [
     "nestjs",
@@ -11,7 +11,7 @@
     "email-validation",
     "email-verification"
   ],
-  "homepage": "https://email-validation.org/",
+  "homepage": "https://email-validation.org/docs/guides/nestjs/",
   "author": "Email Validation LLC <support@email-validation.org>",
   "license": "MIT",
   "type": "module",
