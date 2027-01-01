@@ -3,7 +3,12 @@
 All notable changes to email-validation.org for NestJS. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] - 2026-12-30
+## [1.2.1] - 2027-01-01
+
+- The instructions in the download now install the package from npm. No change in the code. Please update to
+  1.2.1.
+
+## [1.2.0] - 2026-12-29
 
 ### Added
 

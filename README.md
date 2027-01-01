@@ -298,7 +298,7 @@ email address.", `not_an_address` "Please enter a valid email address." They nev
 ## What it does
 
 - **One check, never retried.** `POST /v1/validate` with `{ email, timeout }` (the address trimmed, nothing else of
-  the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-nestjs/1.2.0`, redirects never followed.
+  the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-nestjs/1.2.1`, redirects never followed.
   A check is never retried: it may already have been charged, and the person is waiting.
 - **Which statuses refuse.** `invalid` (the mailbox cannot receive mail) and `disposable` (throwaway inboxes) by
   default; `catch_all` and `unknown` are usually real people and pass unless you add them. An `unknown` result whose
